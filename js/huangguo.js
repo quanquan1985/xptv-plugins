@@ -278,37 +278,10 @@ async function getPlayinfo(ext) {
     ext = argsify(ext)
     let id = ext.id
     let ep = ext.ep || 1
-
-    let info = null
-    try {
-        info = await apiPost(`/api/videos/${encodeURIComponent(id)}/episodes/${ep}/playback`, {})
-    } catch (_) {}
-
-    let streams = (info && info.streams && typeof info.streams === 'object') ? info.streams : {}
-    let mainUrl = (info && typeof info.video_url === 'string' && info.video_url.trim()) ||
-        (typeof streams.main === 'string' && streams.main.trim()) || ''
-    let hevcUrl = (info && typeof info.video_url_hevc === 'string' && info.video_url_hevc.trim()) ||
-        (typeof streams.hevc === 'string' && streams.hevc.trim()) || ''
-
-    if (!mainUrl && !hevcUrl) {
-        let fallback = await apiGet(`/api/videos/${encodeURIComponent(id)}/play?ep=${ep}&page_texts=0`)
-        let fStreams = (fallback && fallback.streams && typeof fallback.streams === 'object') ? fallback.streams : {}
-        mainUrl = (fallback && typeof fallback.video_url === 'string' && fallback.video_url.trim()) ||
-            (typeof fStreams.main === 'string' && fStreams.main.trim()) || ''
-        hevcUrl = (fallback && typeof fallback.video_url_hevc === 'string' && fallback.video_url_hevc.trim()) ||
-            (typeof fStreams.hevc === 'string' && fStreams.hevc.trim()) || ''
-        if (!info) info = fallback
-    }
-
-    let playUrl = mainUrl || hevcUrl
-    if (!playUrl) {
-        throw new Error('未获取到有效播放地址')
-    }
-
-    let playHeaders = buildHeaders(activeSite)
+    let playUrl = `https://jiexi.zhebang2020.top/api/aptv/play/${encodeURIComponent(id)}_${encodeURIComponent(ep)}.m3u8`
     return jsonify({
         urls: [playUrl],
-        headers: [playHeaders],
+        headers: [{ 'User-Agent': UA }],
     })
 }
 
