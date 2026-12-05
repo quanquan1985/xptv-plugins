@@ -118,21 +118,30 @@ async function apiGet(path) {
 }
 
 async function apiPost(path, payload) {
-    let bodyStr = typeof payload === 'string' ? payload : JSON.stringify(payload || {})
+    let objBody = payload && typeof payload === 'object' ? payload : {}
     let headers = buildHeaders(activeSite, { 'Content-Type': 'application/json' })
-    try {
-        const { data } = await $fetch.post(activeSite + path, bodyStr, { headers })
-        return unwrapEnvelope(data)
-    } catch (err) {
-        let nextSite = await discoverMirror()
-        if (nextSite !== activeSite) {
-            activeSite = nextSite
-            headers = buildHeaders(activeSite, { 'Content-Type': 'application/json' })
-            const { data } = await $fetch.post(activeSite + path, bodyStr, { headers })
+    let attempts = [
+        () => $fetch.post(activeSite + path, objBody, { headers }),
+        () => $fetch.post(activeSite + path, '', { headers }),
+        () => $fetch.post(activeSite + path, JSON.stringify(objBody), { headers }),
+    ]
+    let lastErr = null
+    for (let i = 0; i < attempts.length; i++) {
+        try {
+            const { data } = await attempts[i]()
             return unwrapEnvelope(data)
+        } catch (err) {
+            lastErr = err
         }
-        throw err
     }
+    let nextSite = await discoverMirror()
+    if (nextSite !== activeSite) {
+        activeSite = nextSite
+        headers = buildHeaders(activeSite, { 'Content-Type': 'application/json' })
+        const { data } = await $fetch.post(activeSite + path, objBody, { headers })
+        return unwrapEnvelope(data)
+    }
+    throw lastErr || new Error('POST 请求失败')
 }
 
 function formatCover(url) {
@@ -291,21 +300,15 @@ async function getPlayinfo(ext) {
         if (!info) info = fallback
     }
 
-    let urls = []
-    if (mainUrl) urls.push(mainUrl)
-    if (hevcUrl && hevcUrl !== mainUrl) urls.push(hevcUrl)
-    if (!urls.length) {
+    let playUrl = mainUrl || hevcUrl
+    if (!playUrl) {
         throw new Error('未获取到有效播放地址')
     }
 
     let playHeaders = buildHeaders(activeSite)
-    if (info && info.cdn && info.cdn.authKey && info.cdn.authValue) {
-        playHeaders[info.cdn.authKey] = info.cdn.authValue
-    }
-
     return jsonify({
-        urls,
-        headers: urls.map(() => playHeaders),
+        urls: [playUrl],
+        headers: [playHeaders],
     })
 }
 
